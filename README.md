@@ -5,6 +5,94 @@ Users can run the wildfire simulation and program the behavior of the robots to 
 They can also improve the models of the robot and even design new ones.
 
 **Warning**: This project works only with Webots R2021b.
+#  Autonomous Forest Firefighting Drones
+
+![Webots](https://img.shields.io/badge/Webots-Simulation-blue)
+![Python](https://img.shields.io/badge/Python-3-green)
+![OpenCV](https://img.shields.io/badge/OpenCV-Computer%20Vision-orange)
+
+A multi-drone autonomous wildfire suppression simulation built in **Webots**. Two Mavic 2 Pro drones patrol a Sassafras forest, detect fires using onboard computer vision, coordinate through a shared telemetry bridge, and drop water to extinguish flames — with no human intervention.
+
+---
+
+##  Architecture
+
+| Controller | Role |
+|------------|------|
+| `fire.py` | Supervisor — simulates wildfire spread, wind physics, flame animation, and smoke. Publishes live fire coordinates and handles water-drop physics and extinction checks. |
+| `autonomous_mavic.py` | Drone — runs on each Mavic 2 Pro. Handles takeoff, boustrophedon patrol, HSV-based fire detection, GPS navigation to active fires, and water release. |
+
+The two controllers communicate through two channels:
+
+- `active_fires.json` — written by the supervisor every step; read by drones every 100 ms  
+- `customData` field — drones write a water quantity; supervisor spawns the physical droplet  
+
+---
+
+##  How it works
+
+### 1. Startup handshake
+
+The supervisor waits until a drone climbs above **40 m** before igniting the first tree. The fire cannot start until the drones are stable and in position.
+
+---
+
+### 2. Drone state machine
+TAKEOFF → PATROL → APPROACH → ALIGN → DROP_WATER → PATROL
+
+
+---
+
+### 3. Fire detection — two layers
+
+**Local (camera):**
+- HSV color mask applied to downward camera feed every 1s  
+- Contour filtering + enclosing-circle fitting  
+- Returns pixel-level fire coordinates  
+
+**Global (telemetry):**
+- Reads `active_fires.json` when no local detection exists  
+- Navigates to closest fire using greedy argmin  
+
+---
+
+### 4. Flight control
+
+Cascaded PID controller using:
+- GPS (position & altitude)
+- IMU (roll, pitch, yaw)
+- Gyro (angular rate)
+
+Propeller speeds are adjusted every timestep based on control outputs and disturbances.
+
+---
+
+### 5. Water drop and extinction
+
+- Drone writes water quantity to `customData`
+- Supervisor spawns a water sphere at drone GPS position
+- Sphere falls under gravity
+- If it intersects a burning tree and is sufficient in size → fire is extinguished
+- New tree is spawned to keep simulation alive
+- Drone enters a **15s cooldown** to avoid false detections
+
+---
+
+## 🛰 Spatial de-confliction
+
+Drones fly at different cruise altitudes to avoid collisions.
+
+| Drone | Cruise altitude | Patrol zone |
+|-------|----------------|--------------|
+| Mavic 2 Pro 1 | 45 m | Configured via `--patrol_coords` |
+| Mavic 2 Pro 2 | 43 m | Configured via `--patrol_coords` |
+
+---
+
+## ⚙️ Prerequisites
+
+
+pip install numpy opencv-python
 
 
 ![fire](https://user-images.githubusercontent.com/12995815/131650395-876f5ce5-ecdc-4eb7-83bc-a86f94709e32.png)
